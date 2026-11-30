@@ -3,6 +3,7 @@ import {
 	collectPropertyInfos,
 	collectValuesForKey,
 	countTags,
+	frontmatterAliases,
 	frontmatterTags,
 	inferWidget,
 	mergeMissing,
@@ -75,5 +76,14 @@ describe("merging into Obsidian's data", () => {
 	it("sums tag counts and unions values in natural order", () => {
 		expect(mergeTagCounts({ "#a": 2 }, { "#a": 1, "#b": 1 })).toEqual({ "#a": 3, "#b": 1 });
 		expect(mergeValues(["item 10", "b"], ["item 2", "b"])).toEqual(["b", "item 2", "item 10"]);
+	});
+});
+
+describe("aliases", () => {
+	it("reads an aliases list or string in any key case, trimmed, dropping non-strings and empties", () => {
+		expect(frontmatterAliases({ Aliases: [" Client work ", "", 3, "Acme"] })).toEqual(["Client work", "Acme"]);
+		expect(frontmatterAliases({ aliases: "Solo" })).toEqual(["Solo"]);
+		expect(frontmatterAliases({ alias: "Not read" })).toEqual([]);
+		expect(frontmatterAliases({ aliases: null })).toEqual([]);
 	});
 });

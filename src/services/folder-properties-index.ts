@@ -9,7 +9,7 @@
  * memoised per version.
  */
 
-import { collectPropertyInfos, collectValuesForKey, countTags, type PropertyInfo } from "../core/folder-properties";
+import { collectPropertyInfos, collectValuesForKey, countTags, frontmatterAliases, type PropertyInfo } from "../core/folder-properties";
 import { renamedPath } from "../core/folder-links";
 import { normalizeFolderPath } from "../core/paths";
 import type { FolderFrontmatter } from "../core/types";
@@ -18,11 +18,21 @@ import type { OsfStore } from "./osf-store";
 /** `frontmatter` null = the folder no longer has properties (cleared, removed, renamed away, deleted). */
 export type FolderPropertiesListener = (folderPath: string, frontmatter: FolderFrontmatter | null) => void;
 
+export interface FolderAliases {
+	folder: string;
+	aliases: string[];
+}
+
 export class FolderPropertiesIndex {
 	private readonly byFolder = new Map<string, FolderFrontmatter>();
 	private readonly listeners: FolderPropertiesListener[] = [];
 	private version = 0;
-	private memo: { version: number; tags?: Record<string, number>; props?: Record<string, PropertyInfo> } = { version: -1 };
+	private memo: {
+		version: number;
+		tags?: Record<string, number>;
+		props?: Record<string, PropertyInfo>;
+		aliases?: FolderAliases[];
+	} = { version: -1 };
 	private rebuilding: Promise<void> | null = null;
 	private loaded = false;
 	private readonly readyPromise: Promise<void>;
@@ -127,6 +137,15 @@ export class FolderPropertiesIndex {
 	tagCounts(): Record<string, number> {
 		this.fresh();
 		return (this.memo.tags ??= countTags(this.byFolder.values()));
+	}
+
+	/** Folders with an `aliases` property, sorted by path. Treat as read-only (memoised). */
+	aliases(): FolderAliases[] {
+		this.fresh();
+		return (this.memo.aliases ??= [...this.byFolder]
+			.map(([folder, fm]) => ({ folder, aliases: frontmatterAliases(fm) }))
+			.filter((a) => a.aliases.length > 0)
+			.sort((a, b) => a.folder.localeCompare(b.folder)));
 	}
 
 	valuesForKey(key: string): string[] {

@@ -8,6 +8,8 @@ Tick boxes in the same change that completes them. Each item should be a small, 
 - [x] `OsfStore`: read/write `frontmatter.yaml`, list templates (tested with in-memory fs)
 - [x] Folder page view with Properties (raw YAML textarea), Subfolders, Templates (list only)
 - [x] Open folder page via: explorer click (toggleable), folder context menu, command
+- [x] Setting `folderClickRequiresMod`: only Cmd/Ctrl-click opens the page; plain click just expands/collapses
+- [ ] Verify: setting on → plain click only toggles, Cmd-click opens page (and toggles); setting off → unchanged
 
 ## M1 — Usable folder page
 - [x] Verify in a test vault on Obsidian 1.14.4: click hook, view restore after restart, root folder
@@ -43,6 +45,8 @@ Tick boxes in the same change that completes them. Each item should be a small, 
 - [x] Hover preview for folder links (respects Page preview modifier settings)
 - [x] Update folder links on folder rename/move (ask vs. auto per Obsidian's option)
 - [x] Verify: rename `Rename me` with `Sample notes/Rename test.md` open; both option states; hover in LP + reading view
+- [x] Folder aliases (`aliases` property) in the `[[` suggester: insert `[[Folder|Alias]]`, like note aliases
+- [ ] Verify: type `[[Planning` and `[[Folder 1|` in a note; row shows folder + alias icons; inserted link opens Folder 1
 
 ## Tabs
 - [x] Focus an already open folder page instead of opening a duplicate (setting `focusExistingPage`)
