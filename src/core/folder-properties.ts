@@ -65,6 +65,18 @@ export function frontmatterTags(fm: FolderFrontmatter): string[] {
 		.map((t) => (t.startsWith("#") ? t : `#${t}`));
 }
 
+/**
+ * A folder's aliases, like Obsidian's parseFrontMatterAliases: an `aliases` property (any case),
+ * list or single string; non-strings dropped, trimmed, empties dropped.
+ */
+export function frontmatterAliases(fm: FolderFrontmatter): string[] {
+	const key = Object.keys(fm).find((k) => /^aliases$/i.test(k));
+	if (key === undefined) return [];
+	const raw = fm[key];
+	const list = typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw.filter((v): v is string => typeof v === "string") : [];
+	return list.map((a) => a.trim()).filter((a) => a !== "");
+}
+
 /** Tag → use count, like metadataCache.getTags(): nested tags also count toward their parents. */
 export function countTags(frontmatters: Iterable<FolderFrontmatter>): Record<string, number> {
 	const counts: Record<string, number> = {};

@@ -19,11 +19,26 @@
  *   workspace.editorSuggest.suggests[*].renderSuggestion(item, el)
  *       The native [[ suggester (and friends) draw rows via a private helper; we decorate
  *       folder rows afterwards with a folder flair icon, like native alias rows get one.
+ *   <link suggest>.suggestManager.getFileSuggestions(runner, query) / getDisplaySuggestions(...)
+ *       Build the [[ suggester's rows. Native alias rows need a `file`, so folder aliases
+ *       (`aliases` in a folder's properties) are added here as `{ type: "alias", file: null }`
+ *       rows — Obsidian's own shape for a typed display text — which insert [[Folder|Alias]],
+ *       exactly like a note alias. [[Alias]] alone does not resolve, as with notes.
  *
  * Notes always win: folders are only consulted when Obsidian found no file for the link.
  */
 
-import { App, TFolder, WorkspaceLeaf, parseLinktext, setIcon, setTooltip, type HoverParent } from "obsidian";
+import {
+	App,
+	TFolder,
+	WorkspaceLeaf,
+	parseLinktext,
+	prepareFuzzySearch,
+	setIcon,
+	setTooltip,
+	type HoverParent,
+	type SearchMatches,
+} from "obsidian";
 import { FolderIndex, folderLinktext } from "../core/folder-links";
 import { parentPath } from "../core/paths";
 import { patchMethod } from "./patch";
@@ -32,6 +47,22 @@ interface LinkSuggestion {
 	file: unknown;
 	path: string;
 	alias?: string;
+}
+
+/** A row of the native [[ suggester (internal; verified against 1.14.4). */
+interface AliasSuggestItem {
+	type: "alias";
+	alias: string;
+	file: null;
+	path: string;
+	score: number;
+	matches: SearchMatches | null;
+}
+
+interface InternalLinkSuggestManager {
+	getSourcePath?(): string;
+	getFileSuggestions(runner: unknown, query: string): Promise<unknown[]>;
+	getDisplaySuggestions(runner: unknown, linkpath: string, subpath: string, display: string): unknown[];
 }
 
 interface InternalMetadataCache {
@@ -47,6 +78,8 @@ export interface FolderLinksHost {
 	/** Called when the set of folders changes (graph needs to recompute). */
 	onFoldersChanged(): void;
 	showFolderHover(hoverParent: HoverParent, targetEl: HTMLElement, folderPath: string): void;
+	/** Folders with an `aliases` property. */
+	folderAliases(): { folder: string; aliases: string[] }[];
 	register(cb: () => void): void;
 	registerEvent: (ref: ReturnType<App["vault"]["on"]>) => void;
 }
@@ -90,6 +123,7 @@ export class FolderLinks {
 		app.workspace.onLayoutReady(() => {
 			this.installHoverPreview();
 			this.installSuggestionIcons();
+			this.installAliasSuggestions();
 		});
 
 		const invalidate = (file: unknown) => {
@@ -148,10 +182,62 @@ export class FolderLinks {
 		}
 	}
 
+	private installAliasSuggestions(): void {
+		const suggests = (this.host.app.workspace as unknown as { editorSuggest?: { suggests?: object[] } }).editorSuggest
+			?.suggests;
+		const manager = suggests
+			?.map((s) => (s as { suggestManager?: Partial<InternalLinkSuggestManager> }).suggestManager)
+			.find((m): m is InternalLinkSuggestManager =>
+				typeof m?.getFileSuggestions === "function" && typeof m.getDisplaySuggestions === "function",
+			);
+		if (!manager) return;
+		const self = this;
+		this.host.register(
+			patchMethod(manager, "getFileSuggestions", (original) =>
+				async function (this: unknown, runner: unknown, query: string, ...rest: unknown[]) {
+					const items = (await original.call(this, runner, query, ...rest)) as unknown[];
+					if (!self.host.isEnabled() || !Array.isArray(items)) return items;
+					return items.concat(self.aliasItems(query, self.host.folderAliases()));
+				},
+			),
+		);
+		this.host.register(
+			patchMethod(manager, "getDisplaySuggestions", (original) =>
+				function (this: InternalLinkSuggestManager, runner: unknown, linkpath: string, subpath: string, display: string, ...rest: unknown[]) {
+					const items = original.call(this, runner, linkpath, subpath, display, ...rest) as unknown[];
+					if (!self.host.isEnabled()) return items;
+					const folder = self.folderForLink(linkpath, this.getSourcePath?.() ?? "");
+					const own = self.host.folderAliases().filter((a) => a.folder === folder);
+					const aliases = self.aliasItems(display, own, linkpath + subpath);
+					return aliases.length > 0 ? aliases : items;
+				},
+			),
+		);
+	}
+
+	/**
+	 * Native-shaped alias rows for folder aliases matching `query` (all of them if it's empty).
+	 * `path` is the link text inserted before the "|" — the folder's own link text by default.
+	 */
+	private aliasItems(query: string, folders: { folder: string; aliases: string[] }[], path?: string): AliasSuggestItem[] {
+		const fuzzy = query ? prepareFuzzySearch(query) : null;
+		const out: AliasSuggestItem[] = [];
+		for (const { folder, aliases } of folders) {
+			if (this.getIndex().resolve(folder) !== folder) continue; // stale entry or the root
+			const linkpath = path ?? this.linktextFor(folder);
+			for (const alias of aliases) {
+				const match = fuzzy ? fuzzy(alias) : { score: 0, matches: null };
+				if (match) out.push({ type: "alias", alias, file: null, path: linkpath, score: match.score, matches: match.matches });
+			}
+		}
+		return out;
+	}
+
 	/** Folder rows: folder flair icon (like native alias rows) + parent path as the note line. */
 	private decorateSuggestion(item: unknown, el: HTMLElement): void {
 		const s = item as Partial<LinkSuggestion> & { type?: string } | null;
-		if (!this.host.isEnabled() || s?.type !== "linktext" || s.file || typeof s.path !== "string") return;
+		const isFolderRow = s?.type === "linktext" || s?.type === "alias";
+		if (!this.host.isEnabled() || !isFolderRow || s.file || typeof s.path !== "string") return;
 		const folder = this.folderForLink(parseLinktext(s.path).path, "");
 		if (folder === null) return;
 		el.addClass("smart-folders-folder-suggestion");
@@ -180,13 +266,18 @@ export class FolderLinks {
 		return this.index;
 	}
 
-	private folderSuggestions(existing: LinkSuggestion[]): LinkSuggestion[] {
+	/** Text inside [[...]] that links to `folder`. */
+	private linktextFor(folder: string): string {
 		const { metadataCache } = this.host.app;
+		return folderLinktext(folder, this.getIndex(), (t) => metadataCache.getFirstLinkpathDest(t, "") !== null);
+	}
+
+	private folderSuggestions(existing: LinkSuggestion[]): LinkSuggestion[] {
 		const index = this.getIndex();
 		const seen = new Set(existing.map((s) => s.path.toLowerCase()));
 		const out: LinkSuggestion[] = [];
 		for (const folder of index.allPaths()) {
-			const text = folderLinktext(folder, index, (t) => metadataCache.getFirstLinkpathDest(t, "") !== null);
+			const text = this.linktextFor(folder);
 			if (seen.has(text.toLowerCase())) continue;
 			seen.add(text.toLowerCase());
 			out.push({ file: null, path: text });

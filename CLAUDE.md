@@ -75,7 +75,7 @@ Subfolder A's page shows own + two inherited groups; its `Meeting` overrides Fol
 with tags and typed properties (date, number, checkbox) so property autofill has data, plus
 `Folder links demo.md` (every link form), a note `Folder 2.md` that clashes with folder `Folder 2`,
 `Folder 1/Subfolder A` has folder-only property `osf-client` and tags `osf-folder-only`, `area/osf`
-(used by no note) for testing suggestions. And `Rename test.md` + folder `Rename me/Child` for testing link updates on folder rename. `Folder 2` is deliberately bare
+(used by no note) for testing suggestions. `Folder 1` has `aliases: [Planning hub, F1]` for testing folder aliases in the `[[` suggester. And `Rename test.md` + folder `Rename me/Child` for testing link updates on folder rename. `Folder 2` is deliberately bare
 to test lazy `.osf/` creation.
 
 There is no headless Obsidian. Logic you can't unit-test must be verified by a human in

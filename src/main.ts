@@ -59,6 +59,7 @@ export default class SmartFoldersPlugin extends Plugin {
 		registerFolderClickHandler(
 			this,
 			() => this.settings.openOnFolderClick,
+			() => this.settings.folderClickRequiresMod,
 			(path) => void this.openFolderPage(path),
 		);
 
@@ -173,6 +174,7 @@ export default class SmartFoldersPlugin extends Plugin {
 					targetEl,
 					folderPath,
 				),
+			folderAliases: () => this.folderProperties.aliases(),
 			register: (cb) => this.register(cb),
 			registerEvent: (ref) => this.registerEvent(ref),
 		});

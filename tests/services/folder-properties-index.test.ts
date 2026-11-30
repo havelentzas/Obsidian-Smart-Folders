@@ -60,6 +60,22 @@ describe("FolderPropertiesIndex", () => {
 	});
 });
 
+describe("FolderPropertiesIndex.aliases", () => {
+	it("lists folders with aliases by path, following writes and renames", async () => {
+		const { store, index } = setup();
+		await index.rebuild(ALL);
+		expect(index.aliases()).toEqual([]);
+		await store.writeFrontmatter("C", { aliases: "Gamma" });
+		await store.writeFrontmatter("A/B", { aliases: [" Sub ", "Beta"] });
+		expect(index.aliases()).toEqual([
+			{ folder: "A/B", aliases: ["Sub", "Beta"] },
+			{ folder: "C", aliases: ["Gamma"] },
+		]);
+		index.rename("A", "Z");
+		expect(index.aliases().map((a) => a.folder)).toEqual(["C", "Z/B"]);
+	});
+});
+
 describe("FolderPropertiesIndex change events", () => {
 	function record(index: FolderPropertiesIndex) {
 		const events: [string, unknown][] = [];

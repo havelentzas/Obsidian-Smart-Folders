@@ -21,7 +21,8 @@
 - **New notes from templates** are named "Untitled" (next free number) in the target
   folder and opened with the title selected for renaming, like Obsidian's "New note".
 - **Folder click** opens the page in the current tab *and* still toggles expand/collapse.
-  Controlled by the `openOnFolderClick` setting (default on).
+  Controlled by the `openOnFolderClick` setting (default on). `folderClickRequiresMod` (default
+  off) makes only Cmd/Ctrl-click open the page; a plain click then just expands/collapses.
 - **Where the page opens**: `openInRightSidebar` setting (default off = main area, replacing
   the current tab). On = right sidebar, reusing an existing sidebar folder page if present.
   Notes created from templates always open in the main area.
@@ -50,6 +51,9 @@
 - **Hover preview for folder links**: compact read-only folder page; obeys core Page preview's
   modifier-key settings because it hooks in after them.
 - **Folder icon in the `[[` suggester** (folder flair on the right, parent path as the note line).
+- **Folder aliases mirror note aliases**: an `aliases` property on a folder adds rows to the `[[`
+  suggester (also after `[[Folder|`) that insert `[[Folder|Alias]]`. `[[Alias]]` alone does not
+  resolve to the folder — same as notes in Obsidian. Follows the `folderLinks` setting.
 
 - **Sync: leave `.osf/` as is (for now).** Obsidian Sync skips dot-folders other than
   `.obsidian/`, so folder data doesn't sync through it; iCloud/Syncthing/Git do sync it.

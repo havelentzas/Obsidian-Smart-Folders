@@ -1,9 +1,11 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, Platform, PluginSettingTab, Setting } from "obsidian";
 import type SmartFoldersPlugin from "./main";
 
 export interface SmartFoldersSettings {
 	/** Open the folder page when a folder is clicked in the file explorer. */
 	openOnFolderClick: boolean;
+	/** Only Cmd-click (Ctrl-click on Windows/Linux) opens the folder page; a plain click just expands/collapses. */
+	folderClickRequiresMod: boolean;
 	/** Open the folder page in the right sidebar instead of the main (note) area. */
 	openInRightSidebar: boolean;
 	/** If a folder's page is already open in some tab, focus that tab instead of opening another. */
@@ -21,6 +23,7 @@ export interface SmartFoldersSettings {
 
 export const DEFAULT_SETTINGS: SmartFoldersSettings = {
 	openOnFolderClick: true,
+	folderClickRequiresMod: false,
 	openInRightSidebar: false,
 	focusExistingPage: true,
 	rawYamlProperties: false,
@@ -49,8 +52,22 @@ export class SmartFoldersSettingTab extends PluginSettingTab {
 				toggle.setValue(this.plugin.settings.openOnFolderClick).onChange(async (value) => {
 					this.plugin.settings.openOnFolderClick = value;
 					await this.plugin.saveSettings();
+					this.display();
 				}),
 			);
+
+		if (this.plugin.settings.openOnFolderClick) {
+			const mod = Platform.isMacOS ? "Cmd" : "Ctrl";
+			new Setting(containerEl)
+				.setName(`Only open with ${mod}-click`)
+				.setDesc(`A plain click just expands/collapses the folder; hold ${mod} while clicking to open its page.`)
+				.addToggle((toggle) =>
+					toggle.setValue(this.plugin.settings.folderClickRequiresMod).onChange(async (value) => {
+						this.plugin.settings.folderClickRequiresMod = value;
+						await this.plugin.saveSettings();
+					}),
+				);
+		}
 
 		new Setting(containerEl)
 			.setName("Open folder page in right sidebar")
